@@ -1,0 +1,19 @@
+{
+    "name": "koy77/gambling-wallet-ledger",
+    "description": "Money core for a betting platform: double-entry ledger, idempotent bet lifecycle, race-free balances",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ledger\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

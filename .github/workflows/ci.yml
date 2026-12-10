@@ -1,0 +1,82 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ledger
+          POSTGRES_USER: ledger
+          POSTGRES_PASSWORD: ledger
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ledger -d ledger"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_NAME: ledger
+      DB_USER: ledger
+      DB_PASSWORD: ledger
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_pgsql
+          coverage: none
+
+      - name: Lint
+        run: |
+          find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+          php -l bin/console
+
+      - name: Migrate
+        run: php bin/console migrate
+
+      - name: Tests
+        run: php tests/run.php
+
+      - name: Concurrency demo
+        run: php bin/console stress --workers=6 --bets=150
+
+      - name: Reconcile
+        run: php bin/console reconcile
+
+      - name: HTTP smoke test
+        run: |
+          set -euo pipefail
+          php bin/console serve --port=8080 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for _ in $(seq 1 20); do
+            curl -sf http://127.0.0.1:8080/health > /dev/null && break
+            sleep 0.5
+          done
+          WALLET=$(curl -sf -X POST http://127.0.0.1:8080/api/wallets \
+            -H 'Content-Type: application/json' \
+            -d '{"player_id":"ci-player","currency":"EUR"}' | jq -r .id)
+          php bin/console wallet:credit --wallet="$WALLET" --amount=10000 --key=ci-seed > /dev/null
+          BET=$(curl -sf -X POST "http://127.0.0.1:8080/api/wallets/$WALLET/bets" \
+            -H 'Content-Type: application/json' \
+            -H 'Idempotency-Key: ci-bet-0001' \
+            -d '{"stake_minor":1000,"odds_milli":2500}' | jq -r .id)
+          curl -sf -X POST "http://127.0.0.1:8080/api/bets/$BET/settle" \
+            -H 'Content-Type: application/json' \
+            -d '{"outcome":"won"}' | jq -e '.status == "won" and .payout_minor == 2500'
+          BALANCE=$(curl -sf "http://127.0.0.1:8080/api/wallets/$WALLET" | jq -r .balance_minor)
+          test "$BALANCE" = "11500"
+          echo "HTTP smoke ok: balance $BALANCE"

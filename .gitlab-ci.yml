@@ -1,0 +1,30 @@
+# Mirror of the GitHub Actions job for GitLab-based shops.
+# Same commands, same order: lint is covered by the test run and the demo.
+stages:
+  - test
+
+money-core:
+  stage: test
+  image: php:8.3-cli
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  variables:
+    POSTGRES_DB: ledger
+    POSTGRES_USER: ledger
+    POSTGRES_PASSWORD: ledger
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: ledger
+    DB_USER: ledger
+    DB_PASSWORD: ledger
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends libpq-dev
+    - docker-php-ext-install pdo_pgsql
+    - rm -rf /var/lib/apt/lists/*
+  script:
+    - php bin/console migrate
+    - php tests/run.php
+    - php bin/console stress --workers=6 --bets=150
+    - php bin/console reconcile
+  cache: []

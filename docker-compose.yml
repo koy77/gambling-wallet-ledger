@@ -1,0 +1,37 @@
+name: gambling-wallet-ledger
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ledger
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+    ports:
+      - "55432:5432"
+    volumes:
+      - ledger-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger -d ledger"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: "no"
+
+  app:
+    build: .
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ledger
+      DB_USER: ledger
+      DB_PASSWORD: ledger
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "18080:8080"
+    restart: "no"
+
+volumes:
+  ledger-db:
