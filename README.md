@@ -108,8 +108,9 @@ RESULT: PASS
 ```
 
 Every accepted bet is settled, no bet is settled twice, the balance equals the
-sum of ledger legs, and the wallet ends at exactly 0.00 — not -0.01, not 1.00
-too many.
+sum of ledger legs, and the wallet ends below one stake — never negative, and
+the journal explains every cent of what is left. Numbers vary between runs; the
+invariants do not.
 
 ## How the money moves
 
@@ -158,6 +159,34 @@ HTTP or a framework. In a Laravel app `LedgerService` is a singleton bound in a
 service provider and the controllers are thin; in Symfony it is a service with
 `PDO` injected. The demo ships a minimal router only to keep the clone runnable
 without Composer.
+
+In a Laravel app the wiring is one provider:
+
+```php
+// app/Providers/LedgerServiceProvider.php
+public function register(): void
+{
+    $this->app->singleton(LedgerService::class, fn () => new LedgerService(
+        DB::connection()->getPdo(),
+        new SystemClock(),
+    ));
+}
+```
+
+In Symfony it is two service definitions:
+
+```yaml
+# config/services.yaml
+services:
+  Ledger\Application\LedgerService:
+    arguments:
+      $pdo: '@ledger.pdo'
+      $clock: '@Ledger\Support\SystemClock'
+
+  ledger.pdo:
+    factory: ['Ledger\Infrastructure\PdoFactory', 'connect']
+    arguments: ['%ledger.db%']
+```
 
 ## Scope
 
